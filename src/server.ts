@@ -1,16 +1,50 @@
-/** Builds one stateless McpServer per request and wires the tool contract to the handlers. */
+/** Builds one stateless McpServer per request and wires the tool and SEP-2640 skill contracts. */
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import {
+  ListResourcesRequestSchema,
+  ListResourceTemplatesRequestSchema,
+  McpError,
+  ReadResourceRequestSchema,
+  SUPPORTED_PROTOCOL_VERSIONS,
+  type CallToolResult
+} from '@modelcontextprotocol/sdk/types.js';
+import * as z from 'zod/v4';
 import { readConfig, type ConfigEnv } from './config';
 import { errorResult, ToolError } from './contract/errors';
 import { MAX_TOOL_INPUT_ELEMENTS } from './contract/limits';
 import { internalError, invalidArguments } from './contract/messages';
+import {
+  getSkillResult,
+  listResourcesResult,
+  listSkillsResult,
+  readResourceResult,
+  RESOURCE_NOT_FOUND_CODE,
+  SKILL_CACHE_SCOPE,
+  SKILL_EXTENSION,
+  SKILL_TTL_MS,
+  SKILL_URI
+} from './contract/skill';
 import { describeTools, inputShapes, instructions, TOOL_ANNOTATIONS, TOOL_NAMES, type ToolArgs, type ToolName } from './contract/tools';
 import * as handlers from './tools/handlers';
 import type { ToolContext } from './tools/handlers';
 import { createUpstreamClient, type FetchLike } from './upstream/client';
 import { createSession, type LogLine, type SharedBudget } from './upstream/session';
 import { VERSION } from './version';
+
+const ServerDiscoverRequestSchema = z.object({
+  method: z.literal('server/discover'),
+  params: z.record(z.string(), z.unknown()).optional()
+});
+
+const ListSkillsRequestSchema = z.object({
+  method: z.literal('skills/list'),
+  params: z.record(z.string(), z.unknown()).optional()
+});
+
+const GetSkillRequestSchema = z.object({
+  method: z.literal('skills/get'),
+  params: z.object({ uri: z.string() })
+});
 
 export type ServerDeps = {
   fetch?: FetchLike;
@@ -43,10 +77,20 @@ export function createServer(env: ConfigEnv | undefined, deps: ServerDeps = {}):
   const config = readConfig(env, log);
   const flags = { searchEnabled: config.searchEnabled };
   const client = createUpstreamClient({ baseUrl: config.upstreamBaseUrl, ...(deps.fetch ? { fetch: deps.fetch } : {}) });
+  const serverInstructions = instructions(flags);
   const server = new McpServer(
     { name: 'x-mcp', version: VERSION },
-    { instructions: instructions(flags), maxToolInputElements: MAX_TOOL_INPUT_ELEMENTS }
+    {
+      capabilities: {
+        extensions: { [SKILL_EXTENSION]: {} }
+      },
+      instructions: serverInstructions,
+      maxToolInputElements: MAX_TOOL_INPUT_ELEMENTS
+    }
   );
+  // Register resources capability directly on the low-level Server so McpServer does not
+  // overwrite it with { listChanged: true } (this server is stateless and has no push notifications).
+  server.server.registerCapabilities({ resources: {} });
   const text = describeTools(flags);
   const shared: SharedBudget | undefined =
     deps.upstreamBudget === undefined ? undefined : { limit: deps.upstreamBudget, remaining: deps.upstreamBudget };
@@ -67,6 +111,40 @@ export function createServer(env: ConfigEnv | undefined, deps: ServerDeps = {}):
         )
     );
   }
+
+  // SEP-2640 (Skills over MCP) and MCP resource handlers.
+  server.server.setRequestHandler(ServerDiscoverRequestSchema, async () => ({
+    supportedVersions: [...SUPPORTED_PROTOCOL_VERSIONS],
+    capabilities: {
+      resources: {},
+      tools: { listChanged: true },
+      extensions: { [SKILL_EXTENSION]: {} }
+    },
+    instructions: serverInstructions,
+    ttlMs: SKILL_TTL_MS,
+    cacheScope: SKILL_CACHE_SCOPE
+  }));
+
+  server.server.setRequestHandler(ListSkillsRequestSchema, async () => listSkillsResult());
+
+  server.server.setRequestHandler(GetSkillRequestSchema, async (request) => {
+    if (request.params.uri !== SKILL_URI) {
+      throw new McpError(RESOURCE_NOT_FOUND_CODE, `Skill not found: ${request.params.uri}`);
+    }
+    return getSkillResult();
+  });
+
+  server.server.setRequestHandler(ListResourcesRequestSchema, async () => listResourcesResult());
+
+  server.server.setRequestHandler(ListResourceTemplatesRequestSchema, async () => ({ resourceTemplates: [] }));
+
+  server.server.setRequestHandler(ReadResourceRequestSchema, async (request) => {
+    if (request.params.uri !== SKILL_URI) {
+      throw new McpError(RESOURCE_NOT_FOUND_CODE, `Resource not found: ${request.params.uri}`);
+    }
+    return readResourceResult();
+  });
+
   return server;
 }
 

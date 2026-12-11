@@ -31,6 +31,17 @@ export function textResponse(text: string, status = 200): Response {
   });
 }
 
+export function markdownResponse(markdown: string, status = 200): Response {
+  return new Response(markdown, {
+    status,
+    headers: {
+      'Content-Type': 'text/markdown; charset=utf-8',
+      'Cache-Control': 'public, max-age=3600, s-maxage=86400',
+      ...corsHeaders
+    }
+  });
+}
+
 export function withCors(response: Response): Response {
   const headers = new Headers(response.headers);
   for (const [key, value] of Object.entries(corsHeaders)) {

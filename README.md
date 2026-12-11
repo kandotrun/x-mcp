@@ -30,7 +30,7 @@ You need an AI agent or MCP client that supports **remote Streamable HTTP**. Usi
 
 ### 1. Load the skill and connect
 
-The bundled skill tells an agent when and how to use each tool. Paste this into an agent that can load skills and configure MCP servers:
+The bundled skill tells an agent when and how to use each tool. MCP clients supporting **Skills over MCP (`SEP-2640` / `io.modelcontextprotocol/skills`)** discover it automatically at `skill://x-mcp/SKILL.md`; you can also install it with `npx skills add kandotrun/x-mcp` or fetch `https://x.mcp.2-38.com/skill.md`. Or paste this into an agent that can load skills and configure MCP servers:
 
 ```text
 Install or load the x-mcp skill first:
@@ -259,8 +259,9 @@ The Worker exposes twelve read-only tools through the MCP TypeScript SDK. It cal
 
 | Endpoint | Purpose |
 | --- | --- |
-| [`/mcp`](https://x.mcp.2-38.com/mcp) | Streamable HTTP MCP endpoint for clients (POST only) |
-| [`/.well-known/mcp.json`](https://x.mcp.2-38.com/.well-known/mcp.json) | Discovery metadata and tool names |
+| [`/mcp`](https://x.mcp.2-38.com/mcp) | Streamable HTTP MCP endpoint for clients (POST only; supports `SEP-2640` Skills over MCP) |
+| [`/skill.md`](https://x.mcp.2-38.com/skill.md) | Bundled agent skill document (also served via MCP at `skill://x-mcp/SKILL.md`) |
+| [`/.well-known/mcp.json`](https://x.mcp.2-38.com/.well-known/mcp.json) | Discovery metadata, tool names, `io.modelcontextprotocol/skills` extension and skill URL |
 | [`/health`](https://x.mcp.2-38.com/health) | Worker health, version and configured upstream base; does not test upstream availability |
 
 ## Scope and limits

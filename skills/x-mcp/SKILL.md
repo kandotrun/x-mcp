@@ -17,11 +17,15 @@ tags:
 Use this skill when you need an AI agent to configure or use Kan's public X/Twitter MCP server.
 
 - MCP endpoint: `https://x.mcp.2-38.com/mcp`
+- Skill URL (HTTPS): `https://x.mcp.2-38.com/skill.md`
+- Skill URI (Skills over MCP / SEP-2640 `io.modelcontextprotocol/skills`): `skill://x-mcp/SKILL.md`
 - Discovery: `https://x.mcp.2-38.com/.well-known/mcp.json`
 - Upstream proxy: `https://twitter.2-38.com/api/fx/2/...`
 - Repository: `https://github.com/kandotrun/x-mcp`
 - Transport: Streamable HTTP (stateless; POST only)
 - Access: public, no auth, read-only
+
+Clients that support Skills over MCP (`SEP-2640` / `io.modelcontextprotocol/skills`) can discover and read this skill directly from the MCP server via `skills/list`, `skills/get`, `resources/list` and `resources/read` (`skill://x-mcp/SKILL.md`). You can also install it with `npx skills add kandotrun/x-mcp` or fetch it over HTTPS from `https://x.mcp.2-38.com/skill.md`.
 
 ## What this MCP is for
 

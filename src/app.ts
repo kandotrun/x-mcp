@@ -3,14 +3,29 @@ import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/
 import { Hono } from 'hono';
 import { readConfig, type ConfigEnv } from './config';
 import { MAX_REQUEST_BODY_BYTES, MAX_UPSTREAM_REQUESTS_PER_HTTP_REQUEST } from './contract/limits';
+import { SKILL_EXTENSION, SKILL_MD, SKILL_NAME, SKILL_URI } from './contract/skill';
 import { TOOL_NAMES } from './contract/tools';
-import { corsHeaders, jsonResponse, textResponse, withCors } from './http';
+import { corsHeaders, jsonResponse, markdownResponse, textResponse, withCors } from './http';
 import { createServer, type ServerDeps } from './server';
 import { VERSION } from './version';
 
 type Bindings = { Bindings: ConfigEnv };
 
 const DESCRIPTION = 'Read-only MCP server for public X/Twitter posts, profiles, timelines and trends via twitter.2-38.com.';
+
+// This endpoint is stateless and always replies with application/json (never SSE on POST).
+// Accept clients that send `Accept: application/json` or a wildcard Accept without `text/event-stream`
+// by normalizing Accept before the MCP SDK's strict Streamable HTTP header check.
+function normalizeMcpAccept(request: Request): Request {
+  const accept = request.headers.get('accept');
+  if (!accept) return request;
+  const lower = accept.toLowerCase();
+  if (lower.includes('application/json') && lower.includes('text/event-stream')) return request;
+  if (!lower.includes('application/json') && !lower.includes('*/*')) return request;
+  const headers = new Headers(request.headers);
+  headers.set('accept', 'application/json, text/event-stream');
+  return new Request(request, { headers });
+}
 
 export function createApp(deps: ServerDeps = {}): Hono<Bindings> {
   const app = new Hono<Bindings>();
@@ -21,8 +36,12 @@ export function createApp(deps: ServerDeps = {}): Hono<Bindings> {
     jsonResponse({ ok: true, service: 'x-mcp', version: VERSION, upstreamBaseUrl: readConfig(c.env).upstreamBaseUrl })
   );
 
+  app.get('/skill.md', () => markdownResponse(SKILL_MD));
+  app.get('/SKILL.md', () => markdownResponse(SKILL_MD));
+
   app.get('/.well-known/mcp.json', (c) => {
-    const endpoint = `${new URL(c.req.url).origin}/mcp`;
+    const origin = new URL(c.req.url).origin;
+    const endpoint = `${origin}/mcp`;
     return jsonResponse({
       name: 'x-mcp',
       version: VERSION,
@@ -30,7 +49,9 @@ export function createApp(deps: ServerDeps = {}): Hono<Bindings> {
       transport: 'streamable-http',
       endpoint,
       mcpServers: { x: { url: endpoint } },
-      tools: TOOL_NAMES
+      tools: TOOL_NAMES,
+      extensions: [SKILL_EXTENSION],
+      skills: [{ name: SKILL_NAME, uri: SKILL_URI, url: `${origin}/skill.md` }]
     });
   });
 
@@ -50,6 +71,9 @@ export function createApp(deps: ServerDeps = {}): Hono<Bindings> {
         'Try:',
         'get_post {"id":"https://x.com/jack/status/20"}',
         '',
+        'Skill (SEP-2640 / HTTPS):',
+        `${origin}/skill.md`,
+        '',
         'Discovery:',
         `${origin}/.well-known/mcp.json`,
         '',
@@ -68,7 +92,7 @@ export function createApp(deps: ServerDeps = {}): Hono<Bindings> {
     });
     const server = createServer(c.env, { upstreamBudget: MAX_UPSTREAM_REQUESTS_PER_HTTP_REQUEST, ...deps });
     await server.connect(transport);
-    return withCors(await transport.handleRequest(c.req.raw));
+    return withCors(await transport.handleRequest(normalizeMcpAccept(c.req.raw)));
   });
 
   // Stateless server: no SSE stream to open (GET) and no session to end (DELETE).

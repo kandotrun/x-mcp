@@ -93,11 +93,11 @@ describe('tool descriptions', () => {
     expect(describeTools({ searchEnabled: false }).typeahead.title).toContain('currently unavailable');
   });
 
-  it('keeps tools/list and the server instructions within client limits', async () => {
+  it('keeps tools/list and the server instructions within token-efficient limits', async () => {
     for (const searchEnabled of [false, true]) {
       const size = JSON.stringify(await listTools(searchEnabled)).length;
-      expect(size).toBeLessThanOrEqual(22_000);
-      expect(instructions({ searchEnabled }).length).toBeLessThanOrEqual(2_048);
+      expect(size).toBeLessThanOrEqual(8_500);
+      expect(instructions({ searchEnabled }).length).toBeLessThanOrEqual(350);
     }
   });
 

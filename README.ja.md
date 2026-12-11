@@ -30,7 +30,7 @@
 
 ### 1. スキルを読み込んで接続する
 
-同梱のスキルは、各ツールをいつ・どう使うかをエージェントに伝えます。スキルの読み込みとMCP設定ができるエージェントに、次を貼り付けてください。
+同梱のスキルは、各ツールをいつ・どう使うかをエージェントに伝えます。**Skills over MCP（`SEP-2640` / `io.modelcontextprotocol/skills`）** に対応したクライアントは `skill://x-mcp/SKILL.md` を自動で検出でき、`npx skills add kandotrun/x-mcp` での導入や `https://x.mcp.2-38.com/skill.md` からの直接取得にも対応しています。スキルの読み込みとMCP設定ができるエージェントに、次を貼り付けて使うこともできます。
 
 ```text
 まず以下のx-mcpスキルをインストール、または読み込んでください。
@@ -259,8 +259,9 @@ WorkerはMCP TypeScript SDKを使って、12個の読み取り専用ツールを
 
 | エンドポイント | 用途 |
 | --- | --- |
-| [`/mcp`](https://x.mcp.2-38.com/mcp) | クライアント接続用のStreamable HTTP MCPエンドポイント（POSTのみ） |
-| [`/.well-known/mcp.json`](https://x.mcp.2-38.com/.well-known/mcp.json) | 接続先やツール名のメタデータ |
+| [`/mcp`](https://x.mcp.2-38.com/mcp) | クライアント接続用のStreamable HTTP MCPエンドポイント（POSTのみ・`SEP-2640` Skills over MCP対応） |
+| [`/skill.md`](https://x.mcp.2-38.com/skill.md) | 同梱のエージェント向けスキル定義（MCPの `skill://x-mcp/SKILL.md` としても公開） |
+| [`/.well-known/mcp.json`](https://x.mcp.2-38.com/.well-known/mcp.json) | 接続先、ツール名、`io.modelcontextprotocol/skills` 拡張とスキルURLのメタデータ |
 | [`/health`](https://x.mcp.2-38.com/health) | Workerの稼働確認、バージョン、設定された上流URL。上流の稼働確認は行いません |
 
 ## 利用範囲と制限
